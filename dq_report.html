@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>DQ Report - Project 2</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; }
+        table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        h1, h2, h3 { color: #2c3e50; }
+        code { background: #f4f4f4; padding: 2px 6px; border-radius: 3px; }
+    </style>
+</head>
+<body>
+<h1>Data Quality Report — Fintech Transaction Dataset</h1>
+<p><strong>Report Type:</strong> Automated Pipeline Quality Check
+<strong>Date:</strong> Current Review Cycle
+<strong>Overall Completeness:</strong> 73.3%</p>
+<hr />
+<h2>1. Executive Summary</h2>
+<p>The transaction dataset is in a <strong>degraded state</strong>, with only 73.3% of records fully complete — well below the 95% threshold typically required for reliable financial reporting and reconciliation. We identified <strong>four distinct categories of data quality issues</strong>: missing field values across critical transaction attributes, a duplicate transaction that poses settlement risk, a negative transaction amount suggesting either a processing error or an unclassified refund, and two high-value transactions that require enhanced due diligence review. <strong>Immediate remediation is required</strong> before this data is consumed by downstream systems such as ledger reconciliation, fraud detection, or regulatory reporting.</p>
+<hr />
+<h2>2. Issues Found</h2>
+<h3>ISSUE 1 — Incomplete Records (Missing Field Values)</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Severity</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>amount</code> (2 nulls)</td>
+<td><strong>🔴 HIGH</strong></td>
+<td>Transaction amount is a core financial field; nulls make records non-reconcilable</td>
+</tr>
+<tr>
+<td><code>status</code> (1 null)</td>
+<td><strong>🔴 HIGH</strong></td>
+<td>Missing status means we cannot determine if the transaction settled, is pending, or failed</td>
+</tr>
+<tr>
+<td><code>merchant</code> (1 null)</td>
+<td><strong>🟡 MEDIUM</strong></td>
+<td>Missing merchant impacts categorization and fraud-pattern analysis but does not block settlement</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What this means:</strong> 4 out of 15 records are incomplete. Transactions with null <code>amount</code> values cannot be posted to the general ledger, and a null <code>status</code> creates ambiguity in settlement reporting — potentially inflating or deflating reported transaction volume.</p>
+<p><strong>Likely cause:</strong>
+- Upstream payment gateway or acquirer API returning partial payloads (timeout, schema mismatch, or dropped fields during serialization).
+- ETL pipeline lacks strict schema enforcement or null-rejection rules at ingestion.</p>
+<hr />
+<h3>ISSUE 2 — Duplicate Transaction</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Severity</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TXN002</code> (1 duplicate)</td>
+<td><strong>🔴 HIGH</strong></td>
+<td>Same transaction ID appears more than once in the dataset</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What this means:</strong> A duplicate transaction record creates a direct risk of <strong>double-charging the customer</strong> or <strong>double-booking revenue</strong>. In a regulated fintech environment, this can trigger customer disputes, chargeback exposure, and compliance findings.</p>
+<p><strong>Likely cause:</strong>
+- Retry logic in the payment processing service submitting the same transaction without proper idempotency key validation.
+- Race condition in the ingestion pipeline causing the same Kafka message or webhook event to be consumed twice.</p>
+<hr />
+<h3>ISSUE 3 — Invalid (Negative) Transaction Amount</h3>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Severity</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TXN011</code> — Amount: <strong>-$50.00</strong></td>
+<td><strong>🟡 MEDIUM</strong></td>
+<td>Negative value in a transaction amount field that is expected to be positive</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What this means:</strong> Negative amounts are typically reserved for <strong>refunds, chargebacks, or reversals</strong>, which should be classified under a separate transaction type or status flag — not mixed into standard purchase flows. If this is a legitimate refund, it is miscategorized. If it is not, it represents corrupted data that will distort net revenue calculations.</p>
+<p><strong>Likely cause:</strong>
+- Refund or reversal processed through the standard transaction pathway without proper <code>transaction_type</code> tagging (e.g., <code>REFUND</code>, <code>CHARGEBACK</code>).
+- Sign-handling bug in the upstream POS or payment gateway integration.</p>
+<hr />
+<h3>ISSUE 4 — High-Value Transactions Requiring Review</h3>
+<table>
+<thead>
+<tr>
+<th>Transaction</th>
+<th>Amount</th>
+<th>Merchant</th>
+<th>Severity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TXN009</code></td>
+<td>$22,000.00</td>
+<td>Walmart</td>
+<td><strong>🟡 MEDIUM</strong></td>
+</tr>
+<tr>
+<td><code>TXN013</code></td>
+<td>$25,000.00</td>
+<td>Amazon</td>
+<td><strong>🟡 MEDIUM</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>What this means:</strong> These transactions exceed typical consumer spending thresholds. While they may be legitimate (e.g., business accounts, bulk procurement), they warrant <strong>enhanced transaction monitoring (ETM)</strong> review. Regulatory frameworks such as <strong>BSA/AML</strong> require that unusual transaction patterns be flagged and documented. If these accounts are retail consumer accounts, the amounts are anomalous.</p>
+<p><strong>Likely cause:</strong>
+- Legitimate high-value purchases from business or premium-tier accounts.
+-</p>
+</body></html>
